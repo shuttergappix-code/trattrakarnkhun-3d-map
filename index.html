@@ -1,0 +1,2073 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>แผนที่ภายในบริเวณโรงเรียนตราษตระการคุณ 3 มิติ</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Noto Sans Thai', 'Prompt', 'Kanit', 'Sarabun', 'Inter', system-ui, -apple-system, sans-serif;
+      background: #87ceeb;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      cursor: grab;
+      touch-action: none;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 10;
+    }
+    .building-label {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      pointer-events: auto;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transition: transform 0.16s ease, opacity 0.22s ease;
+      will-change: left, top, transform;
+    }
+    .building-label:hover {
+      transform: translate(-50%, -108%) scale(1.08);
+      z-index: 35 !important;
+    }
+    .building-label.active {
+      z-index: 40 !important;
+    }
+    .label-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3.5px 9px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border: 1.5px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+      color: #1e293b;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      line-height: 1.25;
+      transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+    }
+    .building-label.active .label-pill {
+      background: #881337;
+      color: #ffffff;
+      border-color: #fde047;
+      box-shadow: 0 6px 18px rgba(136, 19, 55, 0.45);
+      font-size: 12px;
+      padding: 4.5px 11px;
+    }
+    .label-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .label-stem {
+      width: 1.5px;
+      height: 7px;
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.22);
+    }
+    .label-pin {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 1.5px solid #881337;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.28);
+    }
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.72);
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+      transition: background 0.35s ease, color 0.35s ease, border-color 0.35s ease;
+    }
+    body.night-ui .glass-panel {
+      background: rgba(15, 23, 42, 0.84);
+      border-color: rgba(148, 163, 184, 0.28);
+      color: #f8fafc;
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+    }
+    body.night-ui .text-main { color: #f8fafc; }
+    body.night-ui .text-sub { color: #cbd5e1; }
+    body.night-ui .search-input {
+      background: rgba(30, 41, 59, 0.75);
+      color: #f8fafc;
+      border-color: rgba(148, 163, 184, 0.3);
+    }
+    body.night-ui .menu-btn {
+      color: #e2e8f0;
+      background: rgba(30, 41, 59, 0.55);
+      border-color: rgba(148, 163, 184, 0.18);
+    }
+    body.night-ui .menu-btn:hover {
+      background: rgba(51, 65, 85, 0.85);
+    }
+    body.night-ui .menu-btn.active {
+      background: linear-gradient(135deg, #9f1239, #be123c);
+      color: #ffffff;
+      border-color: #fbbf24;
+    }
+    body.night-ui .preset-btn {
+      background: rgba(30, 41, 59, 0.75);
+      color: #e2e8f0;
+      border-color: rgba(148, 163, 184, 0.25);
+    }
+    body.night-ui .preset-btn.active {
+      background: #f59e0b;
+      color: #0f172a;
+      border-color: #fde68a;
+    }
+    body.night-ui .label-pill {
+      background: rgba(15, 23, 42, 0.9);
+      color: #f8fafc;
+      border-color: rgba(251, 191, 36, 0.55);
+    }
+    body.night-ui .building-label.active .label-pill {
+      background: #be123c;
+      color: #ffffff;
+      border-color: #fde047;
+    }
+    .menu-btn {
+      background: rgba(248, 250, 252, 0.82);
+      border: 1px solid rgba(203, 213, 225, 0.7);
+      color: #1e293b;
+      transition: all 0.16s ease;
+    }
+    .menu-btn:hover {
+      background: #ffffff;
+      transform: translateX(3px);
+      border-color: #fda4af;
+    }
+    .menu-btn.active {
+      background: linear-gradient(135deg, #881337, #be123c);
+      color: #ffffff;
+      border-color: #881337;
+      box-shadow: 0 6px 16px rgba(136, 19, 55, 0.28);
+    }
+    .preset-btn {
+      background: rgba(241, 245, 249, 0.9);
+      border: 1px solid rgba(203, 213, 225, 0.8);
+      color: #334155;
+      transition: all 0.18s ease;
+    }
+    .preset-btn:hover {
+      transform: translateY(-1px);
+    }
+    .preset-btn.active {
+      background: #0284c7;
+      color: #ffffff;
+      border-color: #0284c7;
+    }
+    input[type="range"].time-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 8px;
+      border-radius: 9999px;
+      background: linear-gradient(90deg, #0f172a 0%, #312e81 18%, #f97316 28%, #38bdf8 48%, #fb923c 75%, #1e1b4b 88%, #0f172a 100%);
+      outline: none;
+    }
+    input[type="range"].time-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 3px solid #f59e0b;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+      cursor: pointer;
+    }
+    input[type="range"].time-slider::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 3px solid #f59e0b;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+      cursor: pointer;
+    }
+    .custom-scroll::-webkit-scrollbar { width: 5px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 9999px; }
+  </style>
+</head>
+<body>
+  <div id="canvas-container" aria-label="แผนที่โรงเรียนตราษตระการคุณ 3 มิติ"></div>
+  <div id="labels-layer"></div>
+
+  <!-- Left Sidebar Toggle (Mobile/Compact) -->
+  <button id="toggle-left-btn" type="button"
+    class="glass-panel fixed top-3 left-3 z-40 md:hidden flex items-center gap-2 px-3.5 py-2 rounded-2xl text-sm font-bold text-slate-800 text-main">
+    <span>🏫</span>
+    <span>รายชื่ออาคาร</span>
+  </button>
+
+  <!-- Left Navigation Sidebar -->
+  <aside id="left-sidebar"
+    class="glass-panel fixed top-14 md:top-4 left-3 md:left-4 z-30 w-64 max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-5rem)] md:max-h-[calc(100vh-2rem)] rounded-3xl p-3.5 flex flex-col gap-2 transition-all duration-300 -translate-x-[120%] md:translate-x-0">
+    <div class="flex items-center gap-2.5 pb-2 border-b border-slate-200/70">
+      <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-rose-900 to-rose-600 text-amber-300 flex items-center justify-center text-lg shadow-md flex-shrink-0">
+        🏫
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-sm font-extrabold leading-tight text-slate-800 text-main truncate">โรงเรียนตราษตระการคุณ</h1>
+        <p class="text-[11px] text-slate-500 text-sub truncate">แผนที่ 3 มิติ • ครบทุกอาคาร</p>
+      </div>
+    </div>
+
+    <div class="flex items-center justify-between px-0.5">
+      <span class="text-[11px] font-bold text-slate-500 text-sub">เลือกชมอาคาร (22 จุด)</span>
+      <button id="reset-overview-btn" type="button"
+        class="text-[11px] font-bold text-rose-700 hover:text-rose-500 underline underline-offset-2">
+        มุมมองรวม
+      </button>
+    </div>
+
+    <input id="location-search" type="text" placeholder="🔍 ค้นหาชื่ออาคาร..."
+      class="search-input w-full px-3 py-1.5 rounded-xl text-xs bg-white/80 border border-slate-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-400" />
+
+    <div id="location-menu" class="flex flex-col gap-1 overflow-y-auto custom-scroll pr-1"></div>
+  </aside>
+
+  <!-- Right Panel: Day / Night Time Control -->
+  <aside id="right-panel"
+    class="glass-panel fixed top-3 md:top-4 right-3 md:right-4 z-30 w-56 sm:w-64 rounded-3xl p-3.5 flex flex-col gap-2.5">
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span id="time-icon" class="text-xl leading-none">☀️</span>
+        <div>
+          <div id="time-readout" class="text-sm font-extrabold text-slate-800 text-main leading-tight">10:30 น.</div>
+          <div id="time-phase" class="text-[11px] font-semibold text-slate-500 text-sub">ช่วงเช้าสดใส</div>
+        </div>
+      </div>
+      <span id="lights-badge"
+        class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">
+        ไฟปิด
+      </span>
+    </div>
+
+    <div class="px-0.5">
+      <input id="time-slider" type="range" min="0" max="24" step="0.1" value="10.5" class="time-slider" aria-label="ปรับเวลากลางวันและกลางคืน" />
+      <div class="flex justify-between text-[10px] font-semibold text-slate-500 text-sub mt-1">
+        <span>00:00</span>
+        <span>06:00</span>
+        <span>12:00</span>
+        <span>18:00</span>
+        <span>24:00</span>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-4 gap-1.5">
+      <button type="button" data-time="7.5" class="preset-btn rounded-xl py-1.5 text-[11px] font-bold">🌅 เช้า</button>
+      <button type="button" data-time="12" class="preset-btn active rounded-xl py-1.5 text-[11px] font-bold">☀️ กลางวัน</button>
+      <button type="button" data-time="17.75" class="preset-btn rounded-xl py-1.5 text-[11px] font-bold">🌇 เย็น</button>
+      <button type="button" data-time="20.5" class="preset-btn rounded-xl py-1.5 text-[11px] font-bold">🌙 กลางคืน</button>
+    </div>
+
+    <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/60">
+      <button id="toggle-labels-btn" type="button"
+        class="preset-btn active flex-1 rounded-xl py-1.5 px-2 text-[11px] font-bold flex items-center justify-center gap-1">
+        <span>🏷️</span><span>ป้ายชื่อ</span>
+      </button>
+      <button id="toggle-orbit-btn" type="button"
+        class="preset-btn flex-1 rounded-xl py-1.5 px-2 text-[11px] font-bold flex items-center justify-center gap-1">
+        <span>🔄</span><span>หมุนอัตโนมัติ</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Selected Building Info Card -->
+  <div id="info-card"
+    class="glass-panel fixed bottom-16 left-1/2 -translate-x-1/2 z-30 w-[92vw] max-w-md rounded-2xl p-3.5 hidden items-start gap-3">
+    <div id="info-icon" class="w-10 h-10 rounded-xl flex items-center justify-center text-xl flex-shrink-0 bg-rose-100">🏛️</div>
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center justify-between gap-2">
+        <h2 id="info-title" class="text-sm font-extrabold text-slate-800 text-main truncate">ชื่ออาคาร</h2>
+        <button id="close-info-btn" type="button" class="text-xs font-bold px-2 py-0.5 rounded-lg bg-slate-200/70 text-slate-700 hover:bg-slate-300">✕</button>
+      </div>
+      <p id="info-desc" class="text-xs text-slate-600 text-sub mt-0.5 leading-relaxed"></p>
+    </div>
+  </div>
+
+  <!-- Bottom Camera Controls Bar -->
+  <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2">
+    <div class="glass-panel rounded-2xl px-2.5 py-1.5 flex items-center gap-1.5">
+      <button id="zoom-in-btn" type="button" title="ซูมเข้า"
+        class="w-8 h-8 rounded-xl bg-white/70 hover:bg-white text-slate-800 font-extrabold text-base flex items-center justify-center shadow-sm transition">
+        +
+      </button>
+      <button id="zoom-out-btn" type="button" title="ซูมออก"
+        class="w-8 h-8 rounded-xl bg-white/70 hover:bg-white text-slate-800 font-extrabold text-base flex items-center justify-center shadow-sm transition">
+        −
+      </button>
+      <button id="center-btn" type="button" title="กลับมุมมองเริ่มต้น"
+        class="h-8 px-3 rounded-xl bg-rose-800 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1 shadow-sm transition">
+        <span>🎯</span><span class="hidden sm:inline">รีเซ็ตมุมมอง</span>
+      </button>
+      <span class="hidden lg:inline-block text-[11px] font-medium text-slate-600 text-sub pl-2 pr-1">
+        ลากซ้าย: หมุน 360° • ลากขวา/Shift: เลื่อน • สกอร์ล: ซูม
+      </span>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. ALL 22 OFFICIAL CAMPUS LOCATIONS (จากผังโรงเรียนตราษตระการคุณ)
+      //    Bottom (+Z) = ถนนเนินตาแมว | Top (-Z) = ด้านหลังโรงเรียน
+      //    Left (-X) = ฝั่งอาคารอเนกประสงค์/หอประชุม 1/ฝึกงาน
+      //    Center (X≈0) = สนามกีฬา & อาคารเรียน 3, 2, 1, 4
+      //    Right (+X) = หญ้าเทียม/SMART SCHOOL/โดม/อาคาร 5/หอประชุม 2/โรงอาหาร
+      // ============================================================
+      const LOCATIONS = [
+        // Front Entrance & Main Road
+        {
+          id: 'gate',
+          name: 'ประตูทางเข้า & ป้ายโรงเรียน',
+          shortName: 'ประตูทางเข้า',
+          icon: '🚪',
+          color: '#be123c',
+          labelPos: new THREE.Vector3(-19, 9.5, 46),
+          focusTarget: new THREE.Vector3(-18, 3.0, 46),
+          camOffset: new THREE.Vector3(6, 9, 22),
+          desc: 'ซุ้มประตูโค้งหลังคาสีแดงเลือดหมู ศาลาพักคอยหลังคาสีฟ้า และกำแพงป้ายชื่อโรงเรียนตราษตระการคุณ จังหวัดตราด ติดถนนเนินตาแมว'
+        },
+        {
+          id: 'road',
+          name: 'ถนนเนินตาแมว',
+          shortName: 'ถนนเนินตาแมว',
+          icon: '🛣️',
+          color: '#475569',
+          labelPos: new THREE.Vector3(0, 4.5, 55),
+          focusTarget: new THREE.Vector3(0, 1.0, 55),
+          camOffset: new THREE.Vector3(16, 14, 24),
+          desc: 'ถนนใหญ่ด้านหน้าโรงเรียนตราษตระการคุณ พร้อมทางม้าลายแถบสีแดง-ขาว เสาไฟถนน และรถสัญจรผ่านหน้าโรงเรียน'
+        },
+        // Center Column: Sports Field, Flagpole, Courtyard & Main Academic Buildings
+        {
+          id: 'sports_field',
+          name: 'สนามกีฬา & เสาธงชาติ',
+          shortName: 'สนามกีฬา',
+          icon: '⚽',
+          color: '#16a34a',
+          labelPos: new THREE.Vector3(1, 14.5, 19),
+          focusTarget: new THREE.Vector3(1, 2.0, 20),
+          camOffset: new THREE.Vector3(24, 20, 30),
+          desc: 'สนามฟุตบอลและลู่วิ่งสีส้มขนาดใหญ่ใจกลางโรงเรียน พร้อมเสาธงชาติบริเวณลานด้านหน้ากลุ่มอาคารเรียน'
+        },
+        {
+          id: 'jamjuree',
+          name: 'ลานจามจุรี',
+          shortName: 'ลานจามจุรี',
+          icon: '🌳',
+          color: '#15803d',
+          labelPos: new THREE.Vector3(-14, 8.0, -7),
+          focusTarget: new THREE.Vector3(-14, 2.0, -7),
+          camOffset: new THREE.Vector3(12, 11, 15),
+          desc: 'ลานกิจกรรมและมุมพักผ่อนร่มรื่นใต้ต้นจามจุรีใหญ่ อยู่ด้านซ้ายของอาคารเรียน 3'
+        },
+        {
+          id: 'bldg3',
+          name: 'อาคารเรียน 3',
+          shortName: 'อาคารเรียน 3',
+          icon: '🏛️',
+          color: '#0284c7',
+          labelPos: new THREE.Vector3(4.5, 16.0, -7),
+          focusTarget: new THREE.Vector3(4.5, 5.2, -7),
+          camOffset: new THREE.Vector3(16, 14, 22),
+          desc: 'อาคารเรียนหลัก 3 ชั้นแถวหน้าติดสนามกีฬา เอกลักษณ์หลังคาสีฟ้า เสาสีแดงเลือดหมู และตัวอาคารสีควันบุหรี่'
+        },
+        {
+          id: 'bldg2',
+          name: 'อาคารเรียน 2',
+          shortName: 'อาคารเรียน 2',
+          icon: '🏛️',
+          color: '#0284c7',
+          labelPos: new THREE.Vector3(4.5, 16.0, -17.5),
+          focusTarget: new THREE.Vector3(4.5, 5.2, -17.5),
+          camOffset: new THREE.Vector3(16, 14, 22),
+          desc: 'อาคารเรียนหลัก 3 ชั้นแถวกลาง หลังคาสีฟ้า เสาสีแดงเลือดหมู อาคารสีควันบุหรี่ อยู่ระหว่างอาคารเรียน 3 และอาคารเรียน 1'
+        },
+        {
+          id: 'bldg1',
+          name: 'อาคารเรียน 1',
+          shortName: 'อาคารเรียน 1',
+          icon: '🏛️',
+          color: '#0284c7',
+          labelPos: new THREE.Vector3(4.5, 16.0, -28),
+          focusTarget: new THREE.Vector3(4.5, 5.2, -28),
+          camOffset: new THREE.Vector3(16, 14, 22),
+          desc: 'อาคารเรียนหลัก 3 ชั้น หลังคาสีฟ้า เสาสีแดงเลือดหมู อาคารสีควันบุหรี่ อยู่ถัดจากอาคารเรียน 2'
+        },
+        {
+          id: 'bldg4',
+          name: 'อาคารเรียน 4',
+          shortName: 'อาคารเรียน 4',
+          icon: '🏛️',
+          color: '#0284c7',
+          labelPos: new THREE.Vector3(4.5, 16.0, -38.5),
+          focusTarget: new THREE.Vector3(4.5, 5.2, -38.5),
+          camOffset: new THREE.Vector3(16, 14, 22),
+          desc: 'อาคารเรียนหลัก 3 ชั้นแถวหลังสุดของกลุ่มอาคารเรียน อยู่ติดกับห้องศิลปะและสหกรณ์โรงเรียน'
+        },
+        {
+          id: 'art_coop',
+          name: 'ศิลปะ & สหกรณ์',
+          shortName: 'ศิลปะ / สหกรณ์',
+          icon: '🎨',
+          color: '#ea580c',
+          labelPos: new THREE.Vector3(-13.5, 7.5, -38.5),
+          focusTarget: new THREE.Vector3(-13.5, 2.0, -38.5),
+          camOffset: new THREE.Vector3(13, 12, 16),
+          desc: 'อาคารกลุ่มสาระศิลปะและร้านค้าสหกรณ์โรงเรียน ตั้งอยู่ทางด้านซ้ายของอาคารเรียน 4'
+        },
+        // Left Column (Front to Rear)
+        {
+          id: 'multipurpose',
+          name: 'อาคารอเนกประสงค์',
+          shortName: 'อาคารอเนกประสงค์',
+          icon: '🏢',
+          color: '#ec4899',
+          labelPos: new THREE.Vector3(-37, 10.5, 22),
+          focusTarget: new THREE.Vector3(-37, 3.0, 22),
+          camOffset: new THREE.Vector3(22, 17, 24),
+          desc: 'อาคารอเนกประสงค์ขนาดใหญ่ด้านหน้าฝั่งซ้าย พร้อมพื้นที่จัดกิจกรรมกลางโถงและห้องน้ำฝั่งตะวันตก'
+        },
+        {
+          id: 'shrine',
+          name: 'หอพระ',
+          shortName: 'หอพระ',
+          icon: '🛕',
+          color: '#eab308',
+          labelPos: new THREE.Vector3(-27, 7.2, 4),
+          focusTarget: new THREE.Vector3(-27, 2.0, 4),
+          camOffset: new THREE.Vector3(12, 10, 14),
+          desc: 'หอพระประจำโรงเรียนตราษตระการคุณ ตั้งอยู่ด้านข้างอาคารอเนกประสงค์และถนนทางเข้าหลัก'
+        },
+        {
+          id: 'auditorium1',
+          name: 'หอประชุม 1',
+          shortName: 'หอประชุม 1',
+          icon: '🎭',
+          color: '#0ea5e9',
+          labelPos: new THREE.Vector3(-34, 9.5, -7),
+          focusTarget: new THREE.Vector3(-34, 3.0, -7),
+          camOffset: new THREE.Vector3(16, 13, 18),
+          desc: 'หอประชุม 1 หลังคาสีฟ้าสดใส สำหรับจัดประชุมและกิจกรรมสำคัญของโรงเรียน อยู่ตรงข้ามลานจามจุรี'
+        },
+        {
+          id: 'agri',
+          name: 'อาคารเกษตร & แปลงเกษตร',
+          shortName: 'อาคารเกษตร',
+          icon: '🌱',
+          color: '#65a30d',
+          labelPos: new THREE.Vector3(-34, 7.5, -17.5),
+          focusTarget: new THREE.Vector3(-34, 2.0, -17.5),
+          camOffset: new THREE.Vector3(16, 13, 18),
+          desc: 'อาคารเกษตรและแปลงผักสวนครัวเศรษฐกิจพอเพียง โรงเรือนเพาะชำ และบ่อเลี้ยงปลา อยู่ถัดจากหอประชุม 1'
+        },
+        {
+          id: 'workshop',
+          name: 'อาคารฝึกงาน',
+          shortName: 'อาคารฝึกงาน',
+          icon: '🛠️',
+          color: '#f59e0b',
+          labelPos: new THREE.Vector3(-34, 8.5, -31),
+          focusTarget: new THREE.Vector3(-34, 2.5, -31),
+          camOffset: new THREE.Vector3(16, 13, 18),
+          desc: 'อาคารฝึกงานกลุ่มสาระการงานอาชีพและเทคโนโลยี 2 หลังคู่หลังคาสีเหลืองส้ม'
+        },
+        {
+          id: 'music',
+          name: 'ดนตรี',
+          shortName: 'ดนตรี',
+          icon: '🎵',
+          color: '#22c55e',
+          labelPos: new THREE.Vector3(-34, 7.5, -40.5),
+          focusTarget: new THREE.Vector3(-34, 2.2, -40.5),
+          camOffset: new THREE.Vector3(15, 12, 16),
+          desc: 'อาคารเรียนและห้องซ้อมดนตรีหลังคาสีเขียวสดใส อยู่ด้านหลังอาคารฝึกงาน'
+        },
+        {
+          id: 'garage',
+          name: 'โรงรถนักเรียน',
+          shortName: 'โรงรถนักเรียน',
+          icon: '🛵',
+          color: '#db2777',
+          labelPos: new THREE.Vector3(-34, 7.2, -47.5),
+          focusTarget: new THREE.Vector3(-34, 2.0, -47.5),
+          camOffset: new THREE.Vector3(15, 12, 16),
+          desc: 'โรงจอดรถจักรยานและรถจักรยานยนต์สำหรับนักเรียน อยู่บริเวณมุมหลังฝั่งซ้ายของโรงเรียน'
+        },
+        // Right Column (Front to Rear)
+        {
+          id: 'turf_field',
+          name: 'สนามฟุตบอลหญ้าเทียม',
+          shortName: 'สนามฟุตบอลหญ้าเทียม',
+          icon: '🥅',
+          color: '#10b981',
+          labelPos: new THREE.Vector3(27, 6.8, 34),
+          focusTarget: new THREE.Vector3(27, 1.2, 34),
+          camOffset: new THREE.Vector3(-15, 13, 18),
+          desc: 'สนามฟุตบอลหญ้าเทียมสีเขียวสดด้านหน้าฝั่งขวาของโรงเรียน พร้อมประตูโกล์และไฟส่องสว่างสนาม'
+        },
+        {
+          id: 'smart_school',
+          name: 'ห้องปฏิบัติการ SMART SCHOOL',
+          shortName: 'SMART SCHOOL',
+          icon: '💻',
+          color: '#f97316',
+          labelPos: new THREE.Vector3(42, 9.2, 34),
+          focusTarget: new THREE.Vector3(42, 2.8, 34),
+          camOffset: new THREE.Vector3(-16, 13, 18),
+          desc: 'อาคารห้องปฏิบัติการ SMART SCHOOL และสำนักงานศึกษาธิการจังหวัดตราด ด้านหน้ามุมขวาสุด'
+        },
+        {
+          id: 'dome',
+          name: 'อาคารโดมอเนกประสงค์',
+          shortName: 'โดมอเนกประสงค์',
+          icon: '🏟️',
+          color: '#f43f5e',
+          labelPos: new THREE.Vector3(29, 13.0, 14),
+          focusTarget: new THREE.Vector3(29, 4.0, 14),
+          camOffset: new THREE.Vector3(-18, 15, 22),
+          desc: 'อาคารโดมหลังคาโค้งขนาดใหญ่ฝั่งขวาของสนามกีฬา ถัดจากสนามฟุตบอลหญ้าเทียม พร้อมไฟส่องสว่างใต้โดม'
+        },
+        {
+          id: 'bldg5',
+          name: 'อาคาร 5',
+          shortName: 'อาคาร 5',
+          icon: '🏫',
+          color: '#e11d48',
+          labelPos: new THREE.Vector3(44, 11.5, 14),
+          focusTarget: new THREE.Vector3(44, 3.8, 14),
+          camOffset: new THREE.Vector3(-17, 14, 20),
+          desc: 'อาคารเรียน 5 ตั้งอยู่แนวขนานด้านข้างอาคารโดมอเนกประสงค์ฝั่งตะวันออก'
+        },
+        {
+          id: 'auditorium2',
+          name: 'หอประชุม 2 & ลานจอดรถ',
+          shortName: 'หอประชุม 2 / ลานจอดรถ',
+          icon: '🅿️',
+          color: '#8b5cf6',
+          labelPos: new THREE.Vector3(34, 10.2, -3),
+          focusTarget: new THREE.Vector3(34, 2.5, -3),
+          camOffset: new THREE.Vector3(-18, 14, 20),
+          desc: 'หอประชุม 2 ลานจอดรถบุคลากร และห้องน้ำชาย ตั้งอยู่ด้านหลังอาคารโดมอเนกประสงค์'
+        },
+        {
+          id: 'canteen',
+          name: 'โรงอาหาร & ห้องน้ำหญิง',
+          shortName: 'โรงอาหาร',
+          icon: '🍜',
+          color: '#2563eb',
+          labelPos: new THREE.Vector3(34, 10.5, -21),
+          focusTarget: new THREE.Vector3(34, 3.0, -21),
+          camOffset: new THREE.Vector3(-18, 14, 20),
+          desc: 'โรงอาหารโรงเรียนหลังคาสีฟ้า-ส้ม โล่งโปร่งสบาย พร้อมซุ้มอาหาร โต๊ะรับประทานอาหาร และโซนห้องน้ำหญิงด้านหลัง'
+        }
+      ];
+
+      // ============================================================
+      // 2. THREE.JS SCENE, RENDERER & CAMERA SETUP
+      // ============================================================
+      const container = document.getElementById('canvas-container');
+      const labelsLayer = document.getElementById('labels-layer');
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x87ceeb);
+      scene.fog = new THREE.FogExp2(0x9bd7f5, 0.003);
+
+      const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.5, 560);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      container.appendChild(renderer.domElement);
+
+      // ============================================================
+      // 3. CUSTOM SMOOTH ORBIT / PAN / ZOOM / FLY-TO CONTROLLER
+      // ============================================================
+      const OVERVIEW_TARGET = new THREE.Vector3(2, 2, 0);
+      const OVERVIEW_SPHERICAL = { radius: 126, theta: 0.24, phi: 0.92 };
+
+      const camState = {
+        target: OVERVIEW_TARGET.clone(),
+        desiredTarget: OVERVIEW_TARGET.clone(),
+        radius: OVERVIEW_SPHERICAL.radius,
+        desiredRadius: OVERVIEW_SPHERICAL.radius,
+        theta: OVERVIEW_SPHERICAL.theta,
+        desiredTheta: OVERVIEW_SPHERICAL.theta,
+        phi: OVERVIEW_SPHERICAL.phi,
+        desiredPhi: OVERVIEW_SPHERICAL.phi,
+        autoOrbit: false,
+        flying: false
+      };
+
+      function clampCameraGoals() {
+        camState.desiredRadius = Math.max(18, Math.min(190, camState.desiredRadius));
+        camState.desiredPhi = Math.max(0.18, Math.min(1.42, camState.desiredPhi));
+        camState.desiredTarget.x = Math.max(-65, Math.min(65, camState.desiredTarget.x));
+        camState.desiredTarget.z = Math.max(-62, Math.min(66, camState.desiredTarget.z));
+        camState.desiredTarget.y = Math.max(0, Math.min(20, camState.desiredTarget.y));
+      }
+
+      function flyToLocation(targetVec, offsetVec) {
+        camState.desiredTarget.copy(targetVec);
+        const spherical = new THREE.Spherical().setFromVector3(offsetVec);
+        camState.desiredRadius = spherical.radius;
+        camState.desiredPhi = spherical.phi;
+        let dTheta = spherical.theta - camState.theta;
+        while (dTheta > Math.PI) dTheta -= Math.PI * 2;
+        while (dTheta < -Math.PI) dTheta += Math.PI * 2;
+        camState.desiredTheta = camState.theta + dTheta;
+        camState.flying = true;
+        clampCameraGoals();
+      }
+
+      function resetOverview() {
+        camState.desiredTarget.copy(OVERVIEW_TARGET);
+        camState.desiredRadius = OVERVIEW_SPHERICAL.radius;
+        camState.desiredPhi = OVERVIEW_SPHERICAL.phi;
+        let dTheta = OVERVIEW_SPHERICAL.theta - camState.theta;
+        while (dTheta > Math.PI) dTheta -= Math.PI * 2;
+        while (dTheta < -Math.PI) dTheta += Math.PI * 2;
+        camState.desiredTheta = camState.theta + dTheta;
+        camState.flying = true;
+        setActiveLocation(null);
+      }
+
+      let isDragging = false;
+      let dragMode = 'orbit';
+      let lastX = 0;
+      let lastY = 0;
+      let lastPinchDist = 0;
+      const activePointers = new Map();
+
+      container.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+      container.addEventListener('pointerdown', function (e) {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        container.setPointerCapture(e.pointerId);
+        camState.flying = false;
+        if (activePointers.size === 1) {
+          isDragging = true;
+          dragMode = (e.button === 2 || e.shiftKey) ? 'pan' : 'orbit';
+          lastX = e.clientX;
+          lastY = e.clientY;
+        } else if (activePointers.size === 2) {
+          const pts = Array.from(activePointers.values());
+          lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          lastX = (pts[0].x + pts[1].x) * 0.5;
+          lastY = (pts[0].y + pts[1].y) * 0.5;
+        }
+      });
+
+      container.addEventListener('pointermove', function (e) {
+        if (!activePointers.has(e.pointerId)) return;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activePointers.size === 2) {
+          const pts = Array.from(activePointers.values());
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          const midX = (pts[0].x + pts[1].x) * 0.5;
+          const midY = (pts[0].y + pts[1].y) * 0.5;
+          if (lastPinchDist > 0) {
+            camState.desiredRadius *= (lastPinchDist / Math.max(dist, 1));
+          }
+          panCamera(midX - lastX, midY - lastY);
+          lastPinchDist = dist;
+          lastX = midX;
+          lastY = midY;
+          clampCameraGoals();
+          return;
+        }
+
+        if (!isDragging) return;
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+
+        if (dragMode === 'orbit') {
+          camState.desiredTheta -= dx * 0.0065;
+          camState.desiredPhi -= dy * 0.0055;
+        } else {
+          panCamera(dx, dy);
+        }
+        clampCameraGoals();
+      });
+
+      function panCamera(dx, dy) {
+        const panSpeed = camState.radius * 0.0014;
+        const forward = new THREE.Vector3();
+        camera.getWorldDirection(forward);
+        forward.y = 0;
+        forward.normalize();
+        const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+        camState.desiredTarget.addScaledVector(right, -dx * panSpeed);
+        camState.desiredTarget.addScaledVector(forward, dy * panSpeed);
+      }
+
+      function releasePointer(e) {
+        activePointers.delete(e.pointerId);
+        if (activePointers.size === 0) {
+          isDragging = false;
+          lastPinchDist = 0;
+        }
+      }
+      container.addEventListener('pointerup', releasePointer);
+      container.addEventListener('pointercancel', releasePointer);
+
+      container.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        camState.flying = false;
+        const zoomFactor = 1 + Math.sign(e.deltaY) * 0.1;
+        camState.desiredRadius *= zoomFactor;
+        clampCameraGoals();
+      }, { passive: false });
+
+      // ============================================================
+      // 4. LIGHTING, SKY, SUN, MOON & STARS
+      // ============================================================
+      const hemiLight = new THREE.HemisphereLight(0xdff4ff, 0x6ab04c, 0.72);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xfff6e0, 1.15);
+      sunLight.position.set(55, 80, 50);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      sunLight.shadow.camera.near = 10;
+      sunLight.shadow.camera.far = 280;
+      const d = 92;
+      sunLight.shadow.camera.left = -d;
+      sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d;
+      sunLight.shadow.camera.bottom = -d;
+      sunLight.shadow.bias = -0.0005;
+      scene.add(sunLight);
+
+      const moonLight = new THREE.DirectionalLight(0x93c5fd, 0.0);
+      moonLight.position.set(-55, 65, -35);
+      scene.add(moonLight);
+
+      const sunMesh = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(6.0, 1),
+        new THREE.MeshBasicMaterial({ color: 0xffdf6b })
+      );
+      scene.add(sunMesh);
+
+      const moonMesh = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(4.5, 1),
+        new THREE.MeshBasicMaterial({ color: 0xf1f5f9 })
+      );
+      scene.add(moonMesh);
+
+      const starCount = 300;
+      const starPositions = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.random() * Math.PI * 0.42;
+        const r = 210 + Math.random() * 30;
+        starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+        starPositions[i * 3 + 1] = r * Math.cos(phi) + 15;
+        starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+      }
+      const starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+      const starMat = new THREE.PointsMaterial({ color: 0xfef9c3, size: 1.6, transparent: true, opacity: 0 });
+      const stars = new THREE.Points(starGeo, starMat);
+      scene.add(stars);
+
+      const windowMaterials = [];
+      const lampBulbMaterials = [];
+      const nightPointLights = [];
+
+      function flatMat(color, opts) {
+        return new THREE.MeshStandardMaterial(Object.assign({
+          color: color,
+          flatShading: true,
+          roughness: 0.82,
+          metalness: 0.04
+        }, opts || {}));
+      }
+
+      function addBox(parent, w, h, d, color, x, y, z, opts) {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), flatMat(color, opts));
+        mesh.position.set(x, y, z);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        parent.add(mesh);
+        return mesh;
+      }
+
+      // ============================================================
+      // 5. GROUND, CAMPUS BASE, INTERNAL ROADS & MAIN ROAD
+      // ============================================================
+      const worldGround = new THREE.Mesh(
+        new THREE.PlaneGeometry(460, 460),
+        flatMat(0x6ec04c, { roughness: 0.95 })
+      );
+      worldGround.rotation.x = -Math.PI / 2;
+      worldGround.position.y = -0.18;
+      worldGround.receiveShadow = true;
+      scene.add(worldGround);
+
+      // Campus compound platform (matching official map aspect ratio)
+      const campusBase = new THREE.Mesh(
+        new THREE.BoxGeometry(108, 0.3, 102),
+        flatMat(0x88d45c, { roughness: 0.92 })
+      );
+      campusBase.position.set(0, -0.05, -4);
+      campusBase.receiveShadow = true;
+      scene.add(campusBase);
+
+      // Internal concrete road grid matching official map corridors
+      const pathMat = flatMat(0xdbe2ea, { roughness: 0.9 });
+      function addPath(w, d, x, z) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d), pathMat);
+        p.position.set(x, 0.09, z);
+        p.receiveShadow = true;
+        scene.add(p);
+      }
+      addPath(5.0, 98, -19.5, -2);   // West Main Avenue (from Main Gate straight back)
+      addPath(4.6, 92, 18.5, 1);     // East Avenue (between Field/Buildings and Right Column)
+      addPath(96, 4.2, 0, -1.5);     // Cross Avenue just behind Sports Field
+      addPath(38, 3.0, 1, -12.5);    // Between อาคารเรียน 3 & 2
+      addPath(38, 3.0, 1, -23.0);    // Between อาคารเรียน 2 & 1
+      addPath(38, 3.0, 1, -33.5);    // Between อาคารเรียน 1 & 4
+      addPath(34, 3.2, -35, -12.5);  // West lane between หอประชุม 1 & อาคารเกษตร
+      addPath(34, 3.2, -35, -24.5);  // West lane between อาคารเกษตร & อาคารฝึกงาน
+      addPath(32, 3.4, 35, 25.5);    // Right lane between Turf/SMART & Dome/อาคาร 5
+      addPath(32, 3.4, 35, -12.0);   // Right lane between หอประชุม 2/ลานจอดรถ & โรงอาหาร
+
+      // Main Road: ถนนเนินตาแมว (Front +Z = +55)
+      const roadGroup = new THREE.Group();
+      scene.add(roadGroup);
+
+      const roadMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(280, 0.22, 13),
+        flatMat(0x474f5c, { roughness: 0.92 })
+      );
+      roadMesh.position.set(0, 0.02, 55);
+      roadMesh.receiveShadow = true;
+      roadGroup.add(roadMesh);
+
+      const sidewalkMat = flatMat(0xd6d3d1, { roughness: 0.9 });
+      const swNorth = new THREE.Mesh(new THREE.BoxGeometry(280, 0.28, 3.4), sidewalkMat);
+      swNorth.position.set(0, 0.06, 47.2);
+      swNorth.receiveShadow = true;
+      roadGroup.add(swNorth);
+
+      const swSouth = new THREE.Mesh(new THREE.BoxGeometry(280, 0.28, 3.2), sidewalkMat);
+      swSouth.position.set(0, 0.06, 63.0);
+      swSouth.receiveShadow = true;
+      roadGroup.add(swSouth);
+
+      const yellowLineMat = flatMat(0xfacc15, { roughness: 0.7 });
+      const whiteLineMat = flatMat(0xf8fafc, { roughness: 0.75 });
+      for (let x = -126; x <= 126; x += 8) {
+        const dashC = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.05, 0.35), yellowLineMat);
+        dashC.position.set(x, 0.14, 55);
+        roadGroup.add(dashC);
+        const dashN = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.04, 0.2), whiteLineMat);
+        dashN.position.set(x, 0.14, 51.6);
+        roadGroup.add(dashN);
+        const dashS = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.04, 0.2), whiteLineMat);
+        dashS.position.set(x, 0.14, 58.4);
+        roadGroup.add(dashS);
+      }
+
+      // Red-white crosswalks on ถนนเนินตาแมว
+      const redRoadMat = flatMat(0xb91c1c, { roughness: 0.85 });
+      [-13, 23].forEach(function (cx) {
+        const redPad = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.04, 12.2), redRoadMat);
+        redPad.position.set(cx, 0.135, 55);
+        roadGroup.add(redPad);
+        for (let z = 49.8; z <= 60.2; z += 1.65) {
+          const stripe = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.05, 0.78), whiteLineMat);
+          stripe.position.set(cx, 0.15, z);
+          roadGroup.add(stripe);
+        }
+      });
+
+      [-19.5, 18.5].forEach(function (gx) {
+        const apron = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.24, 5.4), flatMat(0xcbd5e1));
+        apron.position.set(gx, 0.05, 47.2);
+        apron.receiveShadow = true;
+        roadGroup.add(apron);
+      });
+
+      // Moving Low-Poly Cars on ถนนเนินตาแมว
+      const cars = [];
+      function createLowPolyCar(bodyColor, startX, laneZ, speed, dir) {
+        const car = new THREE.Group();
+        addBox(car, 4.4, 1.1, 2.1, bodyColor, 0, 0.95, 0);
+        addBox(car, 2.3, 0.95, 1.85, 0xf8fafc, -0.2 * dir, 1.9, 0);
+        addBox(car, 2.38, 0.6, 1.5, 0x38bdf8, -0.2 * dir, 1.9, 0, { roughness: 0.2 });
+        const wheelGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.35, 8);
+        const wheelMat = flatMat(0x1e293b);
+        [[-1.3, 1.05], [1.3, 1.05], [-1.3, -1.05], [1.3, -1.05]].forEach(function (pos) {
+          const w = new THREE.Mesh(wheelGeo, wheelMat);
+          w.rotation.x = Math.PI / 2;
+          w.position.set(pos[0], 0.48, pos[1]);
+          w.castShadow = true;
+          car.add(w);
+        });
+        const headMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfef08a, emissiveIntensity: 0.2 });
+        lampBulbMaterials.push(headMat);
+        [-0.65, 0.65].forEach(function (wz) {
+          const hl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.3, 0.38), headMat);
+          hl.position.set(2.22 * dir, 0.95, wz);
+          car.add(hl);
+        });
+        car.position.set(startX, 0.12, laneZ);
+        roadGroup.add(car);
+        cars.push({ mesh: car, speed: speed, dir: dir });
+      }
+      createLowPolyCar(0xf8fafc, -42, 52.2, 9.0, 1);
+      createLowPolyCar(0xf43f5e, 30, 52.2, 7.6, 1);
+      createLowPolyCar(0x3b82f6, 54, 57.8, 10.2, -1);
+      createLowPolyCar(0xfbbf24, -18, 57.8, 8.4, -1);
+
+      // ============================================================
+      // 6. PERIMETER FENCE, RED-ARCH MAIN GATE & SCHOOL SIGN
+      // ============================================================
+      const fenceGroup = new THREE.Group();
+      scene.add(fenceGroup);
+
+      function buildFenceSegment(x1, z1, x2, z2) {
+        const dx = x2 - x1;
+        const dz = z2 - z1;
+        const len = Math.hypot(dx, dz);
+        const angle = Math.atan2(dx, dz);
+        const seg = new THREE.Group();
+        seg.position.set((x1 + x2) / 2, 0, (z1 + z2) / 2);
+        seg.rotation.y = angle;
+
+        addBox(seg, 0.52, 0.95, len, 0xf1f5f9, 0, 0.48, 0);
+        addBox(seg, 0.24, 0.18, len, 0x7c1d2e, 0, 1.95, 0);
+        addBox(seg, 0.24, 0.14, len, 0x7c1d2e, 0, 1.32, 0);
+
+        const postCount = Math.max(2, Math.floor(len / 6.5));
+        for (let i = 0; i <= postCount; i++) {
+          const pz = -len / 2 + (len * i) / postCount;
+          addBox(seg, 0.7, 2.3, 0.7, 0xf8fafc, 0, 1.15, pz);
+          addBox(seg, 0.84, 0.22, 0.84, 0x7c1d2e, 0, 2.38, pz);
+        }
+        fenceGroup.add(seg);
+      }
+
+      buildFenceSegment(-54, 46, -24.5, 46);
+      buildFenceSegment(-14.5, 46, 15, 46);
+      buildFenceSegment(22, 46, 54, 46);
+      buildFenceSegment(-54, 46, -54, -55);
+      buildFenceSegment(54, 46, 54, -55);
+      buildFenceSegment(-54, -55, 54, -55);
+
+      // Iconic Red-Arch Main Entrance Gate (x = -19.5, z = +46)
+      const gateGroup = new THREE.Group();
+      gateGroup.position.set(-19.5, 0, 46);
+      scene.add(gateGroup);
+
+      [[-4.0, -1.7], [4.0, -1.7], [-4.0, 1.7], [4.0, 1.7]].forEach(function (p) {
+        addBox(gateGroup, 0.8, 5.2, 0.8, 0xe7e5e4, p[0], 2.6, p[1]);
+      });
+
+      const archRoofGeo = new THREE.CylinderGeometry(5.0, 5.0, 5.4, 14, 1, true, 0, Math.PI);
+      archRoofGeo.rotateZ(Math.PI / 2);
+      archRoofGeo.rotateY(Math.PI / 2);
+      const archRoof = new THREE.Mesh(
+        archRoofGeo,
+        flatMat(0x9f1239, { side: THREE.DoubleSide, roughness: 0.65 })
+      );
+      archRoof.scale.set(1, 0.55, 1);
+      archRoof.position.set(0, 5.1, 0);
+      archRoof.castShadow = true;
+      gateGroup.add(archRoof);
+
+      function createArchSignTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 160;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#9f1239';
+        ctx.fillRect(0, 0, 512, 160);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 34px "Noto Sans Thai", "Sarabun", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('โรงเรียนตราษตระการคุณ', 256, 56);
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 24px "Noto Sans Thai", "Sarabun", sans-serif';
+        ctx.fillText('สถานศึกษารางวัลพระราชทาน', 256, 108);
+        return new THREE.CanvasTexture(c);
+      }
+      const archTex = createArchSignTexture();
+      const archSignMat = new THREE.MeshStandardMaterial({
+        map: archTex,
+        emissive: 0xffe8a3,
+        emissiveMap: archTex,
+        emissiveIntensity: 0.06,
+        roughness: 0.45
+      });
+      windowMaterials.push(archSignMat);
+      const archFace = new THREE.Mesh(new THREE.PlaneGeometry(7.8, 2.2), archSignMat);
+      archFace.position.set(0, 6.2, 2.74);
+      gateGroup.add(archFace);
+
+      const gateLight = new THREE.PointLight(0xffd27d, 0, 18, 1.5);
+      gateLight.position.set(0, 5.2, 0);
+      gateGroup.add(gateLight);
+      nightPointLights.push({ light: gateLight, maxIntensity: 1.5 });
+
+      // Blue-Roofed Waiting Pavilion left of gate
+      const pavilion = new THREE.Group();
+      pavilion.position.set(-9.0, 0, 0.4);
+      addBox(pavilion, 6.0, 0.35, 4.0, 0xe2e8f0, 0, 0.2, 0);
+      [[-2.5, -1.5], [2.5, -1.5], [-2.5, 1.5], [2.5, 1.5]].forEach(function (p) {
+        addBox(pavilion, 0.3, 2.5, 0.3, 0x92400e, p[0], 1.45, p[1]);
+      });
+      const pavRoof = new THREE.Mesh(new THREE.ConeGeometry(4.8, 1.9, 4), flatMat(0x2563eb, { roughness: 0.65 }));
+      pavRoof.rotation.y = Math.PI / 4;
+      pavRoof.scale.set(1.15, 1, 0.8);
+      pavRoof.position.set(0, 3.55, 0);
+      pavRoof.castShadow = true;
+      pavilion.add(pavRoof);
+      gateGroup.add(pavilion);
+
+      // Sculpted School Sign Wall right of gate
+      function createSignTexture(titleText, subtitleText) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1024;
+        canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#292524';
+        ctx.fillRect(0, 0, 1024, 256);
+        ctx.strokeStyle = '#d4af37';
+        ctx.lineWidth = 14;
+        ctx.strokeRect(14, 14, 996, 228);
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 60px "Noto Sans Thai", "Sarabun", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(titleText, 512, 106);
+        ctx.fillStyle = '#fef3c7';
+        ctx.font = 'bold 34px "Noto Sans Thai", "Inter", sans-serif';
+        ctx.fillText(subtitleText, 512, 182);
+        return new THREE.CanvasTexture(canvas);
+      }
+
+      const signGroup = new THREE.Group();
+      signGroup.position.set(10.0, 0, 1.4);
+      addBox(signGroup, 10.2, 0.9, 1.2, 0xd6c7a9, 0, 0.45, 0);
+      addBox(signGroup, 9.4, 2.6, 0.6, 0xcab892, 0, 2.2, 0);
+      const crest = new THREE.Mesh(new THREE.ConeGeometry(1.4, 1.1, 4), flatMat(0xcab892));
+      crest.rotation.y = Math.PI / 4;
+      crest.position.set(0, 4.05, 0);
+      signGroup.add(crest);
+
+      const signTex = createSignTexture('โรงเรียนตราษตระการคุณ จังหวัดตราด', 'TRATTRAKARNKHUN SCHOOL • พุทธศักราช ๒๔๔๒');
+      const signFaceMat = new THREE.MeshStandardMaterial({
+        map: signTex,
+        emissive: 0xffe8a3,
+        emissiveMap: signTex,
+        emissiveIntensity: 0.08,
+        roughness: 0.35
+      });
+      windowMaterials.push(signFaceMat);
+      const signFace = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 2.05), signFaceMat);
+      signFace.position.set(0, 2.15, 0.32);
+      signGroup.add(signFace);
+
+      [0xfacc15, 0xfacc15, 0x2563eb, 0xa855f7, 0xa855f7].forEach(function (fc, idx) {
+        const fx = -3.2 + idx * 1.6;
+        addBox(signGroup, 0.08, 4.6, 0.08, 0xe2e8f0, fx, 2.7, -0.6);
+        addBox(signGroup, 0.8, 0.5, 0.06, fc, fx + 0.4, 4.7, -0.6);
+      });
+      gateGroup.add(signGroup);
+
+      // ============================================================
+      // 7. CENTER: สนามกีฬา (FOOTBALL FIELD + ORANGE TRACK) & เสาธงชาติ
+      // ============================================================
+      const fieldGroup = new THREE.Group();
+      fieldGroup.position.set(0.5, 0, 21.5);
+      scene.add(fieldGroup);
+
+      const trackCanvas = document.createElement('canvas');
+      trackCanvas.width = 512;
+      trackCanvas.height = 640;
+      const tCtx = trackCanvas.getContext('2d');
+      tCtx.fillStyle = '#88d45c';
+      tCtx.fillRect(0, 0, 512, 640);
+      // Bright orange running track matching official map
+      tCtx.fillStyle = '#f97316';
+      tCtx.beginPath();
+      tCtx.ellipse(256, 320, 224, 290, 0, 0, Math.PI * 2);
+      tCtx.fill();
+      // Inner oval grass
+      tCtx.fillStyle = '#84cc16';
+      tCtx.beginPath();
+      tCtx.ellipse(256, 320, 178, 242, 0, 0, Math.PI * 2);
+      tCtx.fill();
+      // Rich green football pitch rectangle
+      tCtx.fillStyle = '#15803d';
+      tCtx.fillRect(98, 126, 316, 388);
+      tCtx.strokeStyle = '#ffffff';
+      tCtx.lineWidth = 5;
+      tCtx.strokeRect(108, 136, 296, 368);
+      tCtx.beginPath(); tCtx.moveTo(108, 320); tCtx.lineTo(404, 320); tCtx.stroke();
+      tCtx.beginPath(); tCtx.arc(256, 320, 44, 0, Math.PI * 2); tCtx.stroke();
+      tCtx.strokeRect(184, 136, 144, 52);
+      tCtx.strokeRect(184, 452, 144, 52);
+
+      const fieldMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(31, 41),
+        new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(trackCanvas), roughness: 0.92 })
+      );
+      fieldMesh.rotation.x = -Math.PI / 2;
+      fieldMesh.position.y = 0.13;
+      fieldMesh.receiveShadow = true;
+      fieldGroup.add(fieldMesh);
+
+      [-13, 13].forEach(function (gz) {
+        addBox(fieldGroup, 0.18, 1.8, 0.18, 0xf8fafc, -2.4, 0.9, gz);
+        addBox(fieldGroup, 0.18, 1.8, 0.18, 0xf8fafc, 2.4, 0.9, gz);
+        addBox(fieldGroup, 4.98, 0.18, 0.18, 0xf8fafc, 0, 1.8, gz);
+      });
+
+      // Flagpole at North Plaza of Sports Field (เสาธงชาติ)
+      const flagGroup = new THREE.Group();
+      flagGroup.position.set(0.5, 0, 2.5);
+      scene.add(flagGroup);
+
+      const plaza = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.8, 0.22, 10), flatMat(0xe2e8f0));
+      plaza.position.set(0, 0.12, 0);
+      plaza.receiveShadow = true;
+      flagGroup.add(plaza);
+      const tier1 = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.2, 0.4, 8), flatMat(0xf8fafc));
+      tier1.position.set(0, 0.42, 0);
+      flagGroup.add(tier1);
+      const tier2 = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.45, 0.4, 8), flatMat(0x7c1d2e));
+      tier2.position.set(0, 0.82, 0);
+      flagGroup.add(tier2);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.17, 13.0, 8), flatMat(0xe2e8f0, { metalness: 0.45, roughness: 0.3 }));
+      pole.position.set(0, 7.4, 0);
+      pole.castShadow = true;
+      flagGroup.add(pole);
+      const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.35, 0), flatMat(0xfacc15));
+      finial.position.set(0, 14.1, 0);
+      flagGroup.add(finial);
+
+      function createThaiFlagTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 168;
+        const ctx = c.getContext('2d');
+        const h = c.height / 6;
+        ctx.fillStyle = '#dc2626'; ctx.fillRect(0, 0, 256, h);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, h, 256, h);
+        ctx.fillStyle = '#1d4ed8'; ctx.fillRect(0, h * 2, 256, h * 2);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, h * 4, 256, h);
+        ctx.fillStyle = '#dc2626'; ctx.fillRect(0, h * 5, 256, h);
+        return new THREE.CanvasTexture(c);
+      }
+      const flagGeo = new THREE.PlaneGeometry(3.4, 2.2, 10, 4);
+      const flagMesh = new THREE.Mesh(flagGeo, new THREE.MeshStandardMaterial({
+        map: createThaiFlagTexture(),
+        side: THREE.DoubleSide,
+        roughness: 0.75
+      }));
+      flagMesh.position.set(1.75, 12.6, 0);
+      flagMesh.castShadow = true;
+      flagGroup.add(flagMesh);
+
+      // ============================================================
+      // 8. CENTER ACADEMIC CLUSTER: อาคารเรียน 3, 2, 1, 4 + ลานจามจุรี + ศิลปะ/สหกรณ์
+      //    (3 ชั้น หลังคาสีฟ้า เสาสีแดงเลือดหมู อาคารสีควันบุหรี่)
+      // ============================================================
+      const SMOKE_GREY = 0x949ba3;
+      const SMOKE_GREY_DARK = 0x7a828a;
+      const MAROON = 0x7c1d2e;
+      const SKY_BLUE_ROOF = 0x2589d8;
+      const SKY_BLUE_TRIM = 0x1d6fb3;
+
+      const mainWinMat = new THREE.MeshStandardMaterial({
+        color: 0x93c5fd,
+        emissive: 0xffd166,
+        emissiveIntensity: 0.0,
+        roughness: 0.22,
+        metalness: 0.12
+      });
+      windowMaterials.push(mainWinMat);
+
+      function buildAcademicBuilding(x, z, width, depth, floors, addNightLights) {
+        const bldg = new THREE.Group();
+        bldg.position.set(x, 0, z);
+        scene.add(bldg);
+
+        const floorH = 3.0;
+        addBox(bldg, width + 1.2, 0.6, depth + 1.2, 0xd1d5db, 0, 0.3, 0);
+
+        for (let floor = 0; floor < floors; floor++) {
+          const yBase = 0.6 + floor * floorH;
+          addBox(bldg, width - 1.0, floorH - 0.15, depth - 2.0, SMOKE_GREY, 0, yBase + floorH / 2, -0.6);
+          addBox(bldg, width + 0.4, 0.28, depth + 0.4, SMOKE_GREY_DARK, 0, yBase + 0.14, 0);
+          addBox(bldg, width - 0.5, 0.8, 0.18, SMOKE_GREY, 0, yBase + 0.7, depth / 2 + 0.1);
+          addBox(bldg, width - 0.3, 0.12, 0.28, 0xf8fafc, 0, yBase + 1.12, depth / 2 + 0.1);
+
+          const cols = Math.floor(width / 3.6);
+          for (let i = 0; i <= cols; i++) {
+            const px = -width / 2 + 1.0 + ((width - 2.0) * i) / cols;
+            addBox(bldg, 0.5, floorH, 0.5, MAROON, px, yBase + floorH / 2, depth / 2 + 0.08);
+            addBox(bldg, 0.46, floorH, 0.46, MAROON, px, yBase + floorH / 2, -depth / 2 - 0.06);
+          }
+
+          for (let i = 0; i < cols; i++) {
+            const wx = -width / 2 + 1.0 + ((width - 2.0) * (i + 0.5)) / cols;
+            const winF = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.4, 0.16), mainWinMat);
+            winF.position.set(wx, yBase + 1.8, depth / 2 - 1.55);
+            bldg.add(winF);
+            const winB = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.4, 0.16), mainWinMat);
+            winB.position.set(wx, yBase + 1.8, -depth / 2 + 0.38);
+            bldg.add(winB);
+          }
+        }
+
+        const roofBaseY = 0.6 + floors * floorH;
+        addBox(bldg, width + 0.9, 0.34, depth + 0.9, 0xf8fafc, 0, roofBaseY + 0.14, 0);
+
+        const rShape = new THREE.Shape();
+        rShape.moveTo(-depth / 2 - 1.0, 0);
+        rShape.lineTo(0, 3.2);
+        rShape.lineTo(depth / 2 + 1.0, 0);
+        rShape.closePath();
+        const rGeo = new THREE.ExtrudeGeometry(rShape, { depth: width + 1.8, bevelEnabled: false });
+        rGeo.rotateY(Math.PI / 2);
+        rGeo.translate(-(width + 1.8) / 2, roofBaseY + 0.28, 0);
+        const rMesh = new THREE.Mesh(rGeo, flatMat(SKY_BLUE_ROOF, { roughness: 0.65 }));
+        rMesh.castShadow = true;
+        rMesh.receiveShadow = true;
+        bldg.add(rMesh);
+
+        addBox(bldg, width + 2.2, 0.28, 0.52, SKY_BLUE_TRIM, 0, roofBaseY + 3.48, 0);
+
+        if (addNightLights) {
+          [-7, 7].forEach(function (lx) {
+            const pt = new THREE.PointLight(0xffcf70, 0, 20, 1.6);
+            pt.position.set(lx, 5.0, depth / 2 + 2.0);
+            bldg.add(pt);
+            nightPointLights.push({ light: pt, maxIntensity: 1.0 });
+          });
+        }
+        return bldg;
+      }
+
+      // Official order from Front (+Z) to Rear (-Z): อาคารเรียน 3 -> 2 -> 1 -> 4
+      buildAcademicBuilding(4.5, -7.0, 23, 7.2, 3, true);   // อาคารเรียน 3
+      buildAcademicBuilding(4.5, -17.5, 23, 7.2, 3, false); // อาคารเรียน 2
+      buildAcademicBuilding(4.5, -28.0, 23, 7.2, 3, true);  // อาคารเรียน 1
+      buildAcademicBuilding(4.5, -38.5, 23, 7.2, 3, false); // อาคารเรียน 4
+
+      // ลานจามจุรี (Courtyard left of อาคารเรียน 3 at x = -14, z = -7)
+      const jamGroup = new THREE.Group();
+      jamGroup.position.set(-14, 0, -7);
+      scene.add(jamGroup);
+      addBox(jamGroup, 8.5, 0.2, 8.5, 0xe5e7eb, 0, 0.12, 0);
+      // Giant Rain Tree (ต้นจามจุรี)
+      const jTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.85, 3.6, 7), flatMat(0x713f12));
+      jTrunk.position.y = 1.9;
+      jTrunk.castShadow = true;
+      jamGroup.add(jTrunk);
+      const jCanopy = new THREE.Mesh(new THREE.DodecahedronGeometry(3.6, 1), flatMat(0x16a34a));
+      jCanopy.scale.set(1.25, 0.55, 1.25);
+      jCanopy.position.y = 4.6;
+      jCanopy.castShadow = true;
+      jamGroup.add(jCanopy);
+      // Stone benches around tree
+      [[-2.6, 2.6], [2.6, 2.6], [-2.6, -2.6], [2.6, -2.6]].forEach(function (b) {
+        addBox(jamGroup, 1.4, 0.45, 0.7, 0xfef3c7, b[0], 0.4, b[1]);
+      });
+
+      // ศิลปะ & สหกรณ์ (Left of อาคารเรียน 4 at x = -13.5, z = -38.5)
+      const artCoop = new THREE.Group();
+      artCoop.position.set(-13.5, 0, -38.5);
+      scene.add(artCoop);
+      // อาคารศิลปะ (orange roof)
+      addBox(artCoop, 6.2, 3.2, 5.2, 0xfff7ed, 1.5, 1.6, 0);
+      addBox(artCoop, 6.8, 0.8, 5.8, 0xf97316, 1.5, 3.55, 0);
+      // สหกรณ์ (cream & yellow)
+      addBox(artCoop, 3.8, 3.0, 5.2, 0xfef9c3, -4.0, 1.5, 0);
+      addBox(artCoop, 4.3, 0.75, 5.6, 0xeab308, -4.0, 3.3, 0);
+
+      // ============================================================
+      // 9. LEFT COLUMN (Front to Rear): อาคารอเนกประสงค์, หอพระ, หอประชุม 1,
+      //    อาคารเกษตร, อาคารฝึกงาน, ดนตรี, โรงรถนักเรียน
+      // ============================================================
+      // 9a. อาคารอเนกประสงค์ (x = -37, z = 22) + ห้องน้ำ on far left
+      const multiGroup = new THREE.Group();
+      multiGroup.position.set(-37, 0, 22);
+      scene.add(multiGroup);
+      // Outer pink-accented frame + bright yellow central hall matching official map
+      addBox(multiGroup, 26, 0.5, 32, 0xfbcfe8, 0, 0.25, 0);
+      addBox(multiGroup, 15.5, 4.8, 22, 0xfef08a, 0, 2.8, 0);
+      const mRoof = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 8.2, 23, 12, 1, false, 0, Math.PI), flatMat(0xf472b6));
+      mRoof.rotation.z = Math.PI / 2;
+      mRoof.rotation.y = Math.PI / 2;
+      mRoof.scale.set(1, 0.35, 1);
+      mRoof.position.set(0, 5.2, 0);
+      mRoof.castShadow = true;
+      multiGroup.add(mRoof);
+      // ห้องน้ำ along far-left edge (blue blocks)
+      addBox(multiGroup, 3.2, 2.8, 7.5, 0x38bdf8, -12.2, 1.6, -5);
+      addBox(multiGroup, 3.2, 2.8, 7.5, 0x0ea5e9, -12.2, 1.6, 4.5);
+
+      // 9b. หอพระ (x = -27, z = 4)
+      const shrineGroup = new THREE.Group();
+      shrineGroup.position.set(-27, 0, 4);
+      scene.add(shrineGroup);
+      addBox(shrineGroup, 5.2, 0.6, 5.2, 0xfef3c7, 0, 0.3, 0);
+      [[-1.8, -1.8], [1.8, -1.8], [-1.8, 1.8], [1.8, 1.8]].forEach(function (p) {
+        addBox(shrineGroup, 0.35, 3.2, 0.35, 0xf8fafc, p[0], 2.1, p[1]);
+      });
+      const shrineRoof = new THREE.Mesh(new THREE.ConeGeometry(4.2, 2.8, 4), flatMat(0xd97706));
+      shrineRoof.rotation.y = Math.PI / 4;
+      shrineRoof.position.set(0, 5.1, 0);
+      shrineRoof.castShadow = true;
+      shrineGroup.add(shrineRoof);
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.6, 6), flatMat(0xfacc15));
+      spire.position.set(0, 7.1, 0);
+      shrineGroup.add(spire);
+
+      // 9c. หอประชุม 1 (x = -34, z = -7, bright blue roof)
+      const aud1 = new THREE.Group();
+      aud1.position.set(-34, 0, -7);
+      scene.add(aud1);
+      addBox(aud1, 15, 4.6, 9.5, 0xf1f5f9, 0, 2.3, 0);
+      const aud1Roof = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 16, 12, 1, false, 0, Math.PI), flatMat(0x0284c7));
+      aud1Roof.rotation.z = Math.PI / 2;
+      aud1Roof.scale.set(1, 0.45, 1);
+      aud1Roof.position.set(0, 4.6, 0);
+      aud1Roof.castShadow = true;
+      aud1.add(aud1Roof);
+
+      // 9d. อาคารเกษตร & แปลงเกษตร (x = -34, z = -17.5)
+      const agriGroup = new THREE.Group();
+      agriGroup.position.set(-34, 0, -17.5);
+      scene.add(agriGroup);
+      // อาคารเกษตร (pink/warm roof on right side of plot)
+      addBox(agriGroup, 5.5, 3.4, 8.2, 0xfffbeb, 6.2, 1.7, 0);
+      addBox(agriGroup, 6.2, 0.9, 8.8, 0xf472b6, 6.2, 3.8, 0);
+      // Vegetable soil beds & pond on left side of plot
+      const vegColors = [0x22c55e, 0x84cc16, 0xf97316];
+      for (let r = 0; r < 3; r++) {
+        const rz = -2.8 + r * 2.8;
+        addBox(agriGroup, 9.0, 0.4, 1.5, 0x78350f, -3.5, 0.25, rz);
+        for (let vx = -7.2; vx <= 0.2; vx += 1.4) {
+          const pl = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 0), flatMat(vegColors[r]));
+          pl.position.set(vx, 0.68, rz);
+          agriGroup.add(pl);
+        }
+      }
+
+      // 9e. อาคารฝึกงาน (2 parallel yellow-roofed buildings at x = -34, z = -28 & -34)
+      [-28, -34].forEach(function (wz) {
+        const ws = new THREE.Group();
+        ws.position.set(-34, 0, wz);
+        addBox(ws, 16, 3.6, 4.2, 0xfefce8, 0, 1.8, 0);
+        addBox(ws, 16.8, 0.85, 4.8, 0xfacc15, 0, 4.0, 0);
+        scene.add(ws);
+      });
+
+      // 9f. ดนตรี (x = -34, z = -40.5, green roof)
+      const musicGroup = new THREE.Group();
+      musicGroup.position.set(-34, 0, -40.5);
+      addBox(musicGroup, 15.5, 3.4, 4.2, 0xf0fdf4, 0, 1.7, 0);
+      addBox(musicGroup, 16.3, 0.85, 4.8, 0x22c55e, 0, 3.8, 0);
+      scene.add(musicGroup);
+
+      // 9g. โรงรถนักเรียน (x = -34, z = -47.5, magenta roof)
+      const garageGroup = new THREE.Group();
+      garageGroup.position.set(-34, 0, -47.5);
+      addBox(garageGroup, 15.5, 0.25, 4.8, 0xcbd5e1, 0, 0.14, 0);
+      [-6.5, 0, 6.5].forEach(function (px) {
+        addBox(garageGroup, 0.3, 2.8, 0.3, 0x475569, px, 1.5, -1.8);
+        addBox(garageGroup, 0.3, 2.8, 0.3, 0x475569, px, 1.5, 1.8);
+      });
+      addBox(garageGroup, 16.4, 0.45, 5.2, 0xdb2777, 0, 3.05, 0);
+      scene.add(garageGroup);
+
+      // ============================================================
+      // 10. RIGHT COLUMN (Front to Rear): สนามฟุตบอลหญ้าเทียม, SMART SCHOOL,
+      //     อาคารโดมอเนกประสงค์, อาคาร 5, หอประชุม 2, ลานจอดรถ/ห้องน้ำชาย,
+      //     โรงอาหาร, ห้องน้ำหญิง
+      // ============================================================
+      // 10a. สนามฟุตบอลหญ้าเทียม (x = 27, z = 34)
+      const turfGroup = new THREE.Group();
+      turfGroup.position.set(27, 0, 34);
+      scene.add(turfGroup);
+
+      function createTurfTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 384;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#16a34a'; ctx.fillRect(0, 0, 256, 384);
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        for (let y = 0; y < 384; y += 32) ctx.fillRect(0, y, 256, 16);
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5;
+        ctx.strokeRect(14, 14, 228, 356);
+        ctx.beginPath(); ctx.moveTo(14, 192); ctx.lineTo(242, 192); ctx.stroke();
+        ctx.beginPath(); ctx.arc(128, 192, 32, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeRect(72, 14, 112, 42);
+        ctx.strokeRect(72, 328, 112, 42);
+        return new THREE.CanvasTexture(c);
+      }
+      const turfBase = new THREE.Mesh(
+        new THREE.BoxGeometry(11.5, 0.25, 15.5),
+        [
+          flatMat(0x166534), flatMat(0x166534),
+          new THREE.MeshStandardMaterial({ map: createTurfTexture(), roughness: 0.9 }),
+          flatMat(0x166534), flatMat(0x166534), flatMat(0x166534)
+        ]
+      );
+      turfBase.position.y = 0.14;
+      turfBase.receiveShadow = true;
+      turfGroup.add(turfBase);
+      [-6.8, 6.8].forEach(function (gz) {
+        addBox(turfGroup, 3.2, 1.4, 0.16, 0xf8fafc, 0, 0.85, gz);
+      });
+
+      // 10b. ห้องปฏิบัติการ SMART SCHOOL / สำนักงานศึกษาธิการจังหวัดตราด (x = 42, z = 34)
+      const smartGroup = new THREE.Group();
+      smartGroup.position.set(42, 0, 34);
+      scene.add(smartGroup);
+      addBox(smartGroup, 10.5, 5.2, 15.5, 0xfff7ed, 0, 2.6, 0);
+      addBox(smartGroup, 11.4, 1.2, 16.4, 0xf97316, 0, 5.8, 0);
+      for (let wz = -5; wz <= 5; wz += 3.3) {
+        const sw = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.5, 2.0), mainWinMat);
+        sw.position.set(-5.3, 3.2, wz);
+        smartGroup.add(sw);
+      }
+
+      // 10c. อาคารโดมอเนกประสงค์ (x = 29, z = 14)
+      const domeGroup = new THREE.Group();
+      domeGroup.position.set(29, 0, 14);
+      scene.add(domeGroup);
+      addBox(domeGroup, 15.5, 0.45, 18.5, 0xe2e8f0, 0, 0.22, 0);
+      addBox(domeGroup, 13.8, 0.08, 16.5, 0x38bdf8, 0, 0.48, 0);
+      for (let cz = -7.8; cz <= 7.8; cz += 3.9) {
+        [-7.2, 7.2].forEach(function (cx) {
+          addBox(domeGroup, 0.56, 6.0, 0.56, MAROON, cx, 3.2, cz);
+        });
+      }
+      const domeRoofGeo = new THREE.CylinderGeometry(8.2, 8.2, 19.5, 16, 1, true, 0, Math.PI);
+      domeRoofGeo.rotateZ(Math.PI / 2);
+      domeRoofGeo.rotateY(Math.PI / 2);
+      const domeRoof = new THREE.Mesh(
+        domeRoofGeo,
+        flatMat(0xf472b6, { side: THREE.DoubleSide, roughness: 0.62 })
+      );
+      domeRoof.scale.set(1, 0.52, 1);
+      domeRoof.position.set(0, 6.0, 0);
+      domeRoof.castShadow = true;
+      domeGroup.add(domeRoof);
+      for (let rz = -8.4; rz <= 8.4; rz += 4.2) {
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(8.25, 0.18, 6, 16, Math.PI), flatMat(0xf8fafc));
+        rib.scale.set(1, 0.52, 1);
+        rib.position.set(0, 6.0, rz);
+        domeGroup.add(rib);
+      }
+      const domeLampMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, emissive: 0xfef08a, emissiveIntensity: 0.1 });
+      lampBulbMaterials.push(domeLampMat);
+      [-4, 4].forEach(function (dz) {
+        const fix = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.25, 0.7), domeLampMat);
+        fix.position.set(0, 8.2, dz);
+        domeGroup.add(fix);
+      });
+      const domeLight = new THREE.PointLight(0xfff3c4, 0, 26, 1.4);
+      domeLight.position.set(0, 7.4, 0);
+      domeGroup.add(domeLight);
+      nightPointLights.push({ light: domeLight, maxIntensity: 1.7 });
+
+      // 10d. อาคาร 5 (x = 44, z = 14)
+      const bldg5 = new THREE.Group();
+      bldg5.position.set(44, 0, 14);
+      scene.add(bldg5);
+      addBox(bldg5, 7.2, 6.4, 18.5, SMOKE_GREY, 0, 3.2, 0);
+      addBox(bldg5, 8.0, 1.2, 19.4, 0xec4899, 0, 7.0, 0);
+      for (let wz = -6.5; wz <= 6.5; wz += 3.2) {
+        const w5 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.4, 2.0), mainWinMat);
+        w5.position.set(-3.65, 4.4, wz);
+        bldg5.add(w5);
+        const w5b = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.4, 2.0), mainWinMat);
+        w5b.position.set(-3.65, 2.0, wz);
+        bldg5.add(w5b);
+      }
+
+      // 10e. หอประชุม 2 (x = 27.5, z = -3) + ลานจอดรถ (x = 41.5, z = -3) + ห้องน้ำชาย (x = 41.5, z = -9.2)
+      const aud2 = new THREE.Group();
+      aud2.position.set(27.5, 0, -3);
+      addBox(aud2, 9.5, 5.2, 13.5, 0xfdf2f8, 0, 2.6, 0);
+      const aud2Roof = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 14.2, 12, 1, false, 0, Math.PI), flatMat(0xf472b6));
+      aud2Roof.rotation.z = Math.PI / 2;
+      aud2Roof.rotation.y = Math.PI / 2;
+      aud2Roof.scale.set(1, 0.36, 1);
+      aud2Roof.position.set(0, 5.2, 0);
+      aud2Roof.castShadow = true;
+      aud2.add(aud2Roof);
+      scene.add(aud2);
+
+      // ลานจอดรถ (Parking lot with parked cars)
+      const parkGroup = new THREE.Group();
+      parkGroup.position.set(41.5, 0, -3);
+      scene.add(parkGroup);
+      addBox(parkGroup, 14, 0.2, 10.5, 0x64748b, 0, 0.12, 0);
+      [[-4, -2.5, 0xef4444], [0, -2.5, 0x3b82f6], [4, -2.5, 0xf8fafc], [-2, 2.5, 0xfbbf24], [3, 2.5, 0x10b981]].forEach(function (pc) {
+        addBox(parkGroup, 2.0, 0.9, 3.6, pc[2], pc[0], 0.65, pc[1]);
+        addBox(parkGroup, 1.7, 0.65, 2.0, 0xf8fafc, pc[0], 1.35, pc[1]);
+      });
+      // ห้องน้ำชาย (Blue building north of parking lot)
+      addBox(scene, 13.5, 2.8, 2.8, 0x38bdf8, 41.5, 1.4, -9.8);
+
+      // 10f. โรงอาหาร (x = 34, z = -21) + ห้องน้ำหญิง (x = 34, z = -33)
+      const canteenGroup = new THREE.Group();
+      canteenGroup.position.set(34, 0, -21);
+      scene.add(canteenGroup);
+      addBox(canteenGroup, 13.5, 0.5, 14.5, 0xfef3c7, 0, 0.25, 0);
+      addBox(canteenGroup, 4.0, 4.0, 13.2, 0xfffbeb, 4.4, 2.5, 0);
+      const awningColors = [0xf43f5e, 0xf59e0b, 0x10b981, 0x3b82f6];
+      for (let i = 0; i < 4; i++) {
+        const az = -4.5 + i * 3.0;
+        const awn = addBox(canteenGroup, 1.4, 0.22, 2.7, awningColors[i], 1.8, 3.4, az);
+        awn.rotation.z = 0.25;
+        addBox(canteenGroup, 0.85, 1.1, 2.6, 0xfde68a, 2.1, 1.05, az);
+      }
+      [-5.6, -1.8, 1.8, 5.6].forEach(function (pz) {
+        addBox(canteenGroup, 0.5, 4.4, 0.5, 0x1d4ed8, -5.8, 2.7, pz);
+      });
+      for (let tx = -3.6; tx <= -0.4; tx += 3.0) {
+        for (let tz = -4.5; tz <= 4.5; tz += 3.0) {
+          addBox(canteenGroup, 1.1, 0.14, 2.0, 0xf8fafc, tx, 1.25, tz);
+          addBox(canteenGroup, 0.35, 0.12, 1.8, 0x60a5fa, tx - 0.8, 0.9, tz);
+          addBox(canteenGroup, 0.35, 0.12, 1.8, 0x60a5fa, tx + 0.8, 0.9, tz);
+        }
+      }
+      const cRoofShape = new THREE.Shape();
+      cRoofShape.moveTo(-7.5, 0);
+      cRoofShape.lineTo(0, 3.0);
+      cRoofShape.lineTo(7.5, 0);
+      cRoofShape.closePath();
+      const cRoofGeo = new THREE.ExtrudeGeometry(cRoofShape, { depth: 16.0, bevelEnabled: false });
+      cRoofGeo.translate(0, 4.9, -8.0);
+      const cRoof = new THREE.Mesh(cRoofGeo, flatMat(0x1d4ed8, { roughness: 0.7 }));
+      cRoof.castShadow = true;
+      canteenGroup.add(cRoof);
+
+      const canteenLight = new THREE.PointLight(0xffd27d, 0, 24, 1.5);
+      canteenLight.position.set(-1.5, 4.2, 0);
+      canteenGroup.add(canteenLight);
+      nightPointLights.push({ light: canteenLight, maxIntensity: 1.55 });
+
+      // ห้องน้ำหญิง (Blue building behind โรงอาหาร)
+      addBox(scene, 7.5, 2.8, 3.2, 0x38bdf8, 34, 1.4, -33);
+
+      // ============================================================
+      // 11. TREES AROUND FENCE & FIELD + STREET LAMPS
+      // ============================================================
+      const treePalette = [0x22c55e, 0x16a34a, 0x4ade80, 0x65a30d, 0xf472b6, 0xfacc15];
+      function createLowPolyTree(x, z, scale, colorIdx) {
+        const tree = new THREE.Group();
+        const s = scale || 1;
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25 * s, 0.4 * s, 2.2 * s, 6), flatMat(0x854d0e));
+        trunk.position.y = 1.1 * s;
+        trunk.castShadow = true;
+        tree.add(trunk);
+
+        const leafColor = treePalette[colorIdx % treePalette.length];
+        if (colorIdx % 3 === 0) {
+          const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.6 * s, 2.4 * s, 7), flatMat(leafColor));
+          c1.position.y = 2.8 * s;
+          c1.castShadow = true;
+          tree.add(c1);
+          const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.2 * s, 2.0 * s, 7), flatMat(leafColor));
+          c2.position.y = 4.0 * s;
+          c2.castShadow = true;
+          tree.add(c2);
+        } else {
+          const f1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.55 * s, 0), flatMat(leafColor));
+          f1.position.set(0, 3.1 * s, 0);
+          f1.castShadow = true;
+          tree.add(f1);
+          const f2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.05 * s, 0), flatMat(leafColor));
+          f2.position.set(0.7 * s, 2.7 * s, 0.4 * s);
+          f2.castShadow = true;
+          tree.add(f2);
+        }
+        tree.position.set(x, 0, z);
+        scene.add(tree);
+      }
+
+      let treeIdx = 0;
+      for (let tx = -50; tx <= 50; tx += 6.8) {
+        if (Math.abs(tx + 19.5) > 8.5 && Math.abs(tx - 18.5) > 4.5 && Math.abs(tx + 9.5) > 5) {
+          createLowPolyTree(tx, 43.2, 0.92 + (treeIdx % 3) * 0.14, treeIdx++);
+        }
+        createLowPolyTree(tx, -52.5, 1.0 + (treeIdx % 3) * 0.15, treeIdx++);
+      }
+      for (let tz = -46; tz <= 38; tz += 8.2) {
+        createLowPolyTree(-51.2, tz, 1.0 + (treeIdx % 3) * 0.14, treeIdx++);
+        createLowPolyTree(51.2, tz, 0.95 + (treeIdx % 2) * 0.14, treeIdx++);
+      }
+      // Trees lining Sports Field avenues
+      for (let tz = 4; tz <= 38; tz += 6.2) {
+        createLowPolyTree(-16.2, tz, 0.85, treeIdx++);
+        createLowPolyTree(16.2, tz, 0.85, treeIdx++);
+      }
+
+      // Street Lamps & Campus Lamps
+      function createStreetLamp(x, z, armDirX, armDirZ, addPointLight) {
+        const lamp = new THREE.Group();
+        const poleM = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 5.4, 6), flatMat(0x334155));
+        poleM.position.y = 2.7;
+        poleM.castShadow = true;
+        lamp.add(poleM);
+
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.12, 0.12), flatMat(0x334155));
+        arm.position.set(armDirX * 0.45, 5.25, armDirZ * 0.45);
+        if (Math.abs(armDirZ) > 0) arm.rotation.y = Math.PI / 2;
+        lamp.add(arm);
+
+        const bulbMat = new THREE.MeshStandardMaterial({
+          color: 0xfef9c3,
+          emissive: 0xffcc33,
+          emissiveIntensity: 0.08,
+          roughness: 0.2
+        });
+        lampBulbMaterials.push(bulbMat);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), bulbMat);
+        bulb.position.set(armDirX * 0.95, 5.05, armDirZ * 0.95);
+        lamp.add(bulb);
+
+        if (addPointLight) {
+          const pl = new THREE.PointLight(0xffcb66, 0, 24, 1.6);
+          pl.position.set(armDirX * 0.95, 4.7, armDirZ * 0.95);
+          lamp.add(pl);
+          nightPointLights.push({ light: pl, maxIntensity: 1.5 });
+        }
+        lamp.position.set(x, 0, z);
+        scene.add(lamp);
+      }
+
+      [-46, -28, -10, 8, 26, 44].forEach(function (lx, i) {
+        createStreetLamp(lx, 48.5, 0, 1, i % 2 === 0);
+        createStreetLamp(lx, 61.6, 0, -1, i % 2 === 1);
+      });
+      createStreetLamp(-22.5, 24, 1, 0, true);
+      createStreetLamp(-22.5, 2, 1, 0, false);
+      createStreetLamp(21.2, 28, 1, 0, true);
+      createStreetLamp(21.2, 4, -1, 0, true);
+      createStreetLamp(-10, -1.5, 0, -1, true);
+      createStreetLamp(10, -1.5, 0, -1, false);
+
+      // ============================================================
+      // 12. FLOATING LOW-POLY CLOUDS
+      // ============================================================
+      const clouds = [];
+      const cloudMat = flatMat(0xffffff, { roughness: 0.95 });
+      for (let i = 0; i < 8; i++) {
+        const cloud = new THREE.Group();
+        const puffs = 3 + (i % 2);
+        for (let p = 0; p < puffs; p++) {
+          const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(2.5 + (p === 1 ? 1.0 : 0), 0), cloudMat);
+          puff.position.set((p - 1) * 2.2, (p % 2) * 0.7, (p % 3 - 1) * 0.6);
+          puff.scale.set(1.2, 0.72, 0.9);
+          cloud.add(puff);
+        }
+        cloud.position.set(-90 + i * 26, 40 + (i % 3) * 5, -48 + (i % 4) * 30);
+        scene.add(cloud);
+        clouds.push({ mesh: cloud, speed: 0.6 + (i % 3) * 0.35 });
+      }
+
+      // ============================================================
+      // 13. DAY / NIGHT CYCLE SYSTEM
+      // ============================================================
+      let currentHour = 10.5;
+      const timeSlider = document.getElementById('time-slider');
+      const timeReadout = document.getElementById('time-readout');
+      const timePhase = document.getElementById('time-phase');
+      const timeIcon = document.getElementById('time-icon');
+      const lightsBadge = document.getElementById('lights-badge');
+      const presetBtns = document.querySelectorAll('.preset-btn[data-time]');
+
+      const skyNight = new THREE.Color(0x0b1530);
+      const skyDawn = new THREE.Color(0xfb923c);
+      const skyDay = new THREE.Color(0x7dd3fc);
+      const skyDusk = new THREE.Color(0xf97316);
+      const tmpColor = new THREE.Color();
+
+      function formatThaiTime(hourFloat) {
+        const totalMins = Math.round(hourFloat * 60) % (24 * 60);
+        const hh = String(Math.floor(totalMins / 60)).padStart(2, '0');
+        const mm = String(totalMins % 60).padStart(2, '0');
+        return hh + ':' + mm + ' น.';
+      }
+
+      function updateDayNight(hour) {
+        currentHour = hour;
+        timeReadout.textContent = formatThaiTime(hour);
+
+        const sunAngle = ((hour - 6) / 12) * Math.PI;
+        const sunY = Math.sin(sunAngle) * 95;
+        const sunX = Math.cos(sunAngle) * 110;
+        const sunZ = 34;
+        sunMesh.position.set(sunX, sunY, sunZ);
+        sunMesh.visible = sunY > -10;
+        sunLight.position.set(sunX, Math.max(sunY, 5), sunZ);
+
+        const moonY = -sunY;
+        const moonX = -sunX;
+        moonMesh.position.set(moonX, moonY, -34);
+        moonMesh.visible = moonY > -8;
+        moonLight.position.set(moonX, Math.max(moonY, 8), -34);
+
+        const sunElev = Math.sin(sunAngle);
+        const dayFactor = THREE.MathUtils.clamp((sunElev + 0.15) / 0.55, 0, 1);
+        const nightFactor = THREE.MathUtils.clamp((-sunElev + 0.12) / 0.42, 0, 1);
+
+        if (hour >= 5 && hour < 8) {
+          const t = (hour - 5) / 3;
+          tmpColor.copy(t < 0.5 ? skyNight.clone().lerp(skyDawn, t * 2) : skyDawn.clone().lerp(skyDay, (t - 0.5) * 2));
+        } else if (hour >= 8 && hour < 16.5) {
+          tmpColor.copy(skyDay);
+        } else if (hour >= 16.5 && hour < 19.5) {
+          const t = (hour - 16.5) / 3;
+          tmpColor.copy(t < 0.5 ? skyDay.clone().lerp(skyDusk, t * 2) : skyDusk.clone().lerp(skyNight, (t - 0.5) * 2));
+        } else {
+          tmpColor.copy(skyNight);
+        }
+
+        scene.background.copy(tmpColor);
+        scene.fog.color.copy(tmpColor);
+        cloudMat.color.copy(tmpColor).lerp(new THREE.Color(0xffffff), 0.72 * dayFactor + 0.12);
+
+        sunLight.intensity = dayFactor * 1.18;
+        if (hour >= 16.5 && hour <= 19) {
+          sunLight.color.setHex(0xffb470);
+        } else if (hour >= 5.5 && hour <= 8) {
+          sunLight.color.setHex(0xffd29d);
+        } else {
+          sunLight.color.setHex(0xfff7e6);
+        }
+
+        moonLight.intensity = nightFactor * 0.42;
+        hemiLight.intensity = 0.24 + dayFactor * 0.56;
+        hemiLight.color.setHex(nightFactor > 0.5 ? 0x3b4d7a : 0xdff4ff);
+        hemiLight.groundColor.setHex(nightFactor > 0.5 ? 0x1e293b : 0x6ab04c);
+
+        starMat.opacity = nightFactor * 0.92;
+
+        const lightsOn = nightFactor > 0.25;
+        const glowStrength = THREE.MathUtils.clamp((nightFactor - 0.15) / 0.65, 0, 1);
+
+        windowMaterials.forEach(function (mat) {
+          mat.emissiveIntensity = glowStrength * 1.15;
+        });
+        lampBulbMaterials.forEach(function (mat) {
+          mat.emissiveIntensity = 0.08 + glowStrength * 2.4;
+        });
+        nightPointLights.forEach(function (item) {
+          item.light.intensity = glowStrength * item.maxIntensity;
+        });
+
+        document.body.classList.toggle('night-ui', nightFactor > 0.52);
+
+        if (hour >= 5.5 && hour < 10.5) {
+          timeIcon.textContent = '🌅';
+          timePhase.textContent = 'ช่วงเช้าสดใส';
+        } else if (hour >= 10.5 && hour < 16.5) {
+          timeIcon.textContent = '☀️';
+          timePhase.textContent = 'ช่วงกลางวัน';
+        } else if (hour >= 16.5 && hour < 19.2) {
+          timeIcon.textContent = '🌇';
+          timePhase.textContent = 'ช่วงเย็นอาทิตย์ตก';
+        } else {
+          timeIcon.textContent = '🌙';
+          timePhase.textContent = 'กลางคืน • เปิดไฟอาคารและถนน';
+        }
+
+        if (lightsOn) {
+          lightsBadge.textContent = '💡 ไฟเปิด';
+          lightsBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/25 text-amber-300 border border-amber-400/40';
+        } else {
+          lightsBadge.textContent = '☀️ ไฟปิด';
+          lightsBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700';
+        }
+
+        presetBtns.forEach(function (btn) {
+          const val = parseFloat(btn.getAttribute('data-time'));
+          btn.classList.toggle('active', Math.abs(val - hour) < 0.8);
+        });
+      }
+
+      // ============================================================
+      // 14. FLOATING 3D THAI LABELS & LEFT SIDEBAR MENU WITH SEARCH
+      // ============================================================
+      const locationMenu = document.getElementById('location-menu');
+      const locationSearch = document.getElementById('location-search');
+      const infoCard = document.getElementById('info-card');
+      const infoIcon = document.getElementById('info-icon');
+      const infoTitle = document.getElementById('info-title');
+      const infoDesc = document.getElementById('info-desc');
+      const leftSidebar = document.getElementById('left-sidebar');
+
+      let activeLocationId = null;
+      let labelsVisible = true;
+      const labelElements = new Map();
+      const menuButtons = new Map();
+
+      function setActiveLocation(locId) {
+        activeLocationId = locId;
+        labelElements.forEach(function (el, id) {
+          el.classList.toggle('active', id === locId);
+        });
+        menuButtons.forEach(function (btn, id) {
+          btn.classList.toggle('active', id === locId);
+        });
+
+        if (!locId) {
+          infoCard.classList.add('hidden');
+          infoCard.classList.remove('flex');
+          return;
+        }
+        const loc = LOCATIONS.find(function (l) { return l.id === locId; });
+        if (loc) {
+          infoIcon.textContent = loc.icon;
+          infoTitle.textContent = loc.name;
+          infoDesc.textContent = loc.desc;
+          infoCard.classList.remove('hidden');
+          infoCard.classList.add('flex');
+        }
+      }
+
+      function focusLocation(loc) {
+        setActiveLocation(loc.id);
+        flyToLocation(loc.focusTarget, loc.camOffset);
+        if (window.innerWidth < 768) {
+          leftSidebar.classList.add('-translate-x-[120%]');
+        }
+      }
+
+      LOCATIONS.forEach(function (loc) {
+        const labelEl = document.createElement('div');
+        labelEl.className = 'building-label';
+        labelEl.innerHTML =
+          '<div class="label-pill">' +
+            '<span class="label-dot" style="background:' + loc.color + '"></span>' +
+            '<span>' + loc.shortName + '</span>' +
+          '</div>' +
+          '<div class="label-stem"></div>' +
+          '<div class="label-pin"></div>';
+        labelEl.addEventListener('click', function (e) {
+          e.stopPropagation();
+          focusLocation(loc);
+        });
+        labelsLayer.appendChild(labelEl);
+        labelElements.set(loc.id, labelEl);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'menu-btn w-full text-left px-2.5 py-1.5 rounded-xl flex items-center gap-2 text-xs font-bold';
+        btn.innerHTML =
+          '<span class="w-6 h-6 rounded-lg flex items-center justify-center text-sm flex-shrink-0" style="background:' + loc.color + '22">' + loc.icon + '</span>' +
+          '<span class="truncate flex-1">' + loc.name + '</span>' +
+          '<span class="text-[10px] opacity-60">➔</span>';
+        btn.addEventListener('click', function () {
+          focusLocation(loc);
+        });
+        locationMenu.appendChild(btn);
+        menuButtons.set(loc.id, btn);
+      });
+
+      locationSearch.addEventListener('input', function (e) {
+        const q = e.target.value.trim().toLowerCase();
+        LOCATIONS.forEach(function (loc) {
+          const btn = menuButtons.get(loc.id);
+          if (!btn) return;
+          const match = !q || loc.name.toLowerCase().includes(q) || loc.shortName.toLowerCase().includes(q);
+          btn.style.display = match ? 'flex' : 'none';
+        });
+      });
+
+      // ============================================================
+      // 15. UI EVENT LISTENERS
+      // ============================================================
+      timeSlider.addEventListener('input', function (e) {
+        updateDayNight(parseFloat(e.target.value));
+      });
+
+      presetBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const val = parseFloat(btn.getAttribute('data-time'));
+          timeSlider.value = val;
+          updateDayNight(val);
+        });
+      });
+
+      document.getElementById('reset-overview-btn').addEventListener('click', resetOverview);
+      document.getElementById('center-btn').addEventListener('click', resetOverview);
+      document.getElementById('close-info-btn').addEventListener('click', function () {
+        setActiveLocation(null);
+      });
+
+      document.getElementById('zoom-in-btn').addEventListener('click', function () {
+        camState.flying = false;
+        camState.desiredRadius *= 0.82;
+        clampCameraGoals();
+      });
+      document.getElementById('zoom-out-btn').addEventListener('click', function () {
+        camState.flying = false;
+        camState.desiredRadius *= 1.22;
+        clampCameraGoals();
+      });
+
+      const toggleLabelsBtn = document.getElementById('toggle-labels-btn');
+      toggleLabelsBtn.addEventListener('click', function () {
+        labelsVisible = !labelsVisible;
+        labelsLayer.style.display = labelsVisible ? 'block' : 'none';
+        toggleLabelsBtn.classList.toggle('active', labelsVisible);
+      });
+
+      const toggleOrbitBtn = document.getElementById('toggle-orbit-btn');
+      toggleOrbitBtn.addEventListener('click', function () {
+        camState.autoOrbit = !camState.autoOrbit;
+        toggleOrbitBtn.classList.toggle('active', camState.autoOrbit);
+      });
+
+      document.getElementById('toggle-left-btn').addEventListener('click', function () {
+        leftSidebar.classList.toggle('-translate-x-[120%]');
+      });
+
+      window.addEventListener('resize', function () {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // ============================================================
+      // 16. ANIMATION LOOP
+      // ============================================================
+      const clock = new THREE.Clock();
+      const projVec = new THREE.Vector3();
+
+      function updateFloatingLabels() {
+        if (!labelsVisible) return;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        LOCATIONS.forEach(function (loc) {
+          const el = labelElements.get(loc.id);
+          if (!el) return;
+          projVec.copy(loc.labelPos);
+          projVec.project(camera);
+          if (projVec.z > 1) {
+            el.style.opacity = '0';
+            el.style.pointerEvents = 'none';
+            return;
+          }
+          const x = (projVec.x * 0.5 + 0.5) * w;
+          const y = (-projVec.y * 0.5 + 0.5) * h;
+          el.style.left = x + 'px';
+          el.style.top = y + 'px';
+          el.style.opacity = '1';
+          el.style.pointerEvents = 'auto';
+        });
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const elapsed = clock.getElapsedTime();
+
+        if (camState.autoOrbit && !isDragging && !camState.flying) {
+          camState.desiredTheta += dt * 0.18;
+        }
+        const damp = 1 - Math.exp(-dt * 6.5);
+        camState.target.lerp(camState.desiredTarget, damp);
+        camState.radius += (camState.desiredRadius - camState.radius) * damp;
+        camState.theta += (camState.desiredTheta - camState.theta) * damp;
+        camState.phi += (camState.desiredPhi - camState.phi) * damp;
+
+        if (camState.flying && camState.target.distanceTo(camState.desiredTarget) < 0.08 && Math.abs(camState.radius - camState.desiredRadius) < 0.15) {
+          camState.flying = false;
+        }
+
+        const sinPhi = Math.sin(camState.phi);
+        camera.position.set(
+          camState.target.x + camState.radius * sinPhi * Math.sin(camState.theta),
+          camState.target.y + camState.radius * Math.cos(camState.phi),
+          camState.target.z + camState.radius * sinPhi * Math.cos(camState.theta)
+        );
+        camera.lookAt(camState.target);
+
+        const posAttr = flagGeo.attributes.position;
+        for (let i = 0; i < posAttr.count; i++) {
+          const vx = posAttr.getX(i);
+          const distFromPole = (vx + 1.7) / 3.4;
+          const wave = Math.sin(elapsed * 4.5 - vx * 2.2) * 0.24 * distFromPole;
+          posAttr.setZ(i, wave);
+        }
+        posAttr.needsUpdate = true;
+
+        clouds.forEach(function (c) {
+          c.mesh.position.x += c.speed * dt;
+          if (c.mesh.position.x > 125) c.mesh.position.x = -125;
+        });
+
+        cars.forEach(function (carObj) {
+          carObj.mesh.position.x += carObj.speed * carObj.dir * dt;
+          if (carObj.dir > 0 && carObj.mesh.position.x > 130) carObj.mesh.position.x = -130;
+          if (carObj.dir < 0 && carObj.mesh.position.x < -130) carObj.mesh.position.x = 130;
+        });
+
+        renderer.render(scene, camera);
+        updateFloatingLabels();
+      }
+
+      updateDayNight(currentHour);
+      animate();
+    })();
+  </script>
+</body>
+</html>
